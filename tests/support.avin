@@ -1,0 +1,28 @@
+module tests
+
+// What the tests share: a compiled router, the JSON of a response's body, the document `problemErrors`
+// renders an error as, and a check of a whole response.
+import avin.net.http.Response
+import dev.avinlang.json
+import dev.avinlang.json.Json
+import dev.turbineserver.problem_json.problemErrors
+import dev.turbineserver.turbine.{Router, RouteTable, StatusError}
+
+// The table `r` compiles to, trapping where it does not compile.
+compiled(r: Router) -> RouteTable = r.compile() match
+  Ok(table) -> table
+  Err(problems) -> fail(s"the router does not compile: ${problems.mkString("; ")}")
+
+// `text` as a JSON value, trapping where it is not JSON.
+parsed(text: string) -> Json = json.parse(text) match
+  Ok(value) -> value
+  Err(e) -> fail(s"not JSON: $e in $text")
+
+// The text of the body `problemErrors` renders `error` as, with no request.
+rendered(error: StatusError) -> string = problemErrors(error, None).text
+
+// Checks that `r` is a problem of `status` whose body is exactly `body`.
+assertProblem(r: Response, status: int, body: string)
+  assertEq(r.text, body)
+  assertEq(r.status, status)
+  assertEq(r.header("Content-Type"), Some("application/problem+json"))

@@ -1,0 +1,87 @@
+module dev.turbineserver.problem_json
+
+// Turbine's errors as RFC 9457 problem details, `application/problem+json`. `problemErrors` is the
+// `ErrorFormat` a router renders its errors with, and a `Problem` is what an error says beyond its
+// status and its detail:
+//
+//   val outOfCredit = Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
+//
+//   router
+//     errorFormat(problemErrors)
+//     post("/purchases", () -> outOfCredit.with("balance", 30).error(403, "That costs 50."))
+
+import avin.net.http.{reasonPhrase, Response}
+import dev.avinlang.json
+import dev.avinlang.json.{Json, JsonEncoder}
+import dev.turbineserver.turbine.{ErrorFormat, StatusError}
+
+// The content type of every error `problemErrors` renders.
+val problemContentType = "application/problem+json"
+
+// The type URI of a problem that is no more than its status, which a document without a `type` has.
+private val blankType = "about:blank"
+
+// The members the RFC defines, which no extension member may be named as.
+private val standardMembers = ["type", "title", "status", "detail", "instance"]
+
+// What a problem says beyond its error's status and detail. `typeUri` identifies the kind of problem,
+// and `title` is a short summary of that kind, the same at every occurrence; each is empty where there
+// is none. The value is immutable, so a kind of problem is a constant that each occurrence adds to.
+object Problem
+  apply(typeUri: string = "", title: string = "") -> Problem =
+    Problem(typeUri, title, "", Vector.empty[(string, Json)]())
+
+class Problem private (
+    val typeUri: string,
+    val title: string,
+    val instance: string,
+    val members: Vector[(string, Json)]
+): Sendable derives Eq, Hash, Debug
+  // The problem with the extension member `name`, `value` encoded as JSON: any type with a
+  // `JsonEncoder`, `Json` itself included. A name the RFC defines, or one the problem already has,
+  // traps: the document would have two members of one name.
+  with[T: JsonEncoder](name: string, value: T) -> Problem
+    if standardMembers.contains(name) then fail(
+      s"a problem's extension member named `$name`: the name is RFC 9457's own"
+    )
+    if members.exists(m -> m.0 == name) then fail(s"a problem with two extension members named `$name`")
+    Problem(typeUri, title, instance, members :+ (name, json.toTree(value)))
+
+  // The problem with `uri` identifying this occurrence of it, in place of any it had. Only this sets a
+  // document's `instance`; it is never taken from the request.
+  withInstance(uri: string) -> Problem = Problem(typeUri, title, uri, members)
+
+  // The error of `status` and `detail` carrying this problem.
+  error(status: int, detail: string = "") -> StatusError = StatusError(status, detail).withValue(self)
+
+// A field of a request that is not valid: `pointer`, the JSON Pointer to it in the request's body as a
+// URI fragment, such as `#/profile/color`, and `detail`, what is wrong with it. Both are sent as given.
+data InvalidField(pointer: string, detail: string) derives JsonEncoder
+
+// The `422` of a request whose `fields` are not valid, listed as the extension member `errors`. A
+// problem with a type of its own lists them with `with("errors", fields)`.
+invalidFields(fields: Vector[InvalidField], detail: string = "") -> StatusError =
+  Problem().with("errors", fields).error(422, detail)
+
+// The format rendering every error as a problem details object. The `status` is the error's, and so the
+// response's; the `detail` is the error's, left out where it is empty; the rest is the `Problem` the
+// error carries. An error with no type URI has no `type`, which the RFC reads as `about:blank`, and one
+// of that type with no title has its status's reason phrase for it. A type given without a title is sent
+// without one, since a reason phrase does not summarize it.
+val problemErrors: ErrorFormat = (e, _) ->
+  Response.bytes(e.status, document(e).render.utf8, problemContentType)
+
+// The problem details object `error` is.
+private document(error: StatusError) -> Json
+  val problem = error.value[Problem]().getOrElse(Problem())
+  val blank = problem.typeUri.isEmpty || problem.typeUri == blankType
+  val title = if problem.title.isEmpty && blank then reasonPhrase(error.status) else problem.title
+  Json.Obj(
+    text("type", problem.typeUri)++ text("title", title)++ Vector(
+      ("status", Json.num(error.status))
+    )++ text("detail", error.detail)++ text("instance", problem.instance)++ problem.members
+  )
+
+// The string member `name`, or none where `value` is empty.
+private text(name: string, value: string) -> Vector[(string, Json)] =
+  if value.isEmpty then Vector.empty[(string, Json)]() else Vector((name, Json.str(value)))

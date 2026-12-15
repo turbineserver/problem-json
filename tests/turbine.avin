@@ -1,0 +1,95 @@
+module tests
+
+// `problemErrors` in route tables: every error turbine makes itself, problems answered by handlers and
+// by middleware through mounts, the scope of the format, and a server's own answers.
+import avin.net.http.{Handler, ServerRequest}
+import dev.turbineserver.problem_json.{InvalidField, invalidFields, Problem, problemErrors}
+import dev.turbineserver.turbine.{errorResponse, Middleware, router, Router, StatusError}
+import dev.turbineserver.turbine.testing.TestClient
+
+val locked = Problem("https://example.com/probs/locked", "The account is locked.")
+
+// A middleware answering a problem unless the request has an `X-Key`.
+val keyed: Middleware = next -> r ->
+  if r.header("X-Key").isDefined then next(r)
+  else errorResponse(
+    r,
+    locked.with("until", "noon").error(401, "a key is required").withHeader("WWW-Authenticate", "Key")
+  )
+
+// The name of user `id`, or no user.
+named(id: long) -> Option[string] = if id == 1 then Some("ada") else None
+
+// A handler trapping with a message no client may see.
+val trapping: Handler = _ -> fail("the secret is 42")
+
+app() -> Router = router()
+  .errorFormat(problemErrors)
+  .get("/users/:id", (id: long) -> named(id))
+  .get("/trap", trapping)
+  .get("/locked", () -> locked.with("until", "noon").error(423, "try later"))
+  .post("/notes", (r: ServerRequest) -> s"${r.body.length}")
+  .mount("/in", router().use(keyed).get("/ok", () -> "ok").get("/bad", () -> invalidFields([InvalidField("#/a", "b")])))
+
+val lockedBody = "{\"type\":\"https://example.com/probs/locked\",\"title\":\"The account is locked.\",\"status\":423,"
+  + "\"detail\":\"try later\",\"until\":\"noon\"}"
+
+@test("the errors a table makes itself are problems, and a `405` keeps its `Allow`")
+tableErrors()
+  val client = TestClient(compiled(app()))
+  assertProblem(client.get("/nothing?q=1"), 404, "{\"title\":\"Not Found\",\"status\":404}")
+  assertProblem(client.get("/users/2"), 404, "{\"title\":\"Not Found\",\"status\":404}")
+  val wrongMethod = client.delete("/locked")
+  assertProblem(wrongMethod, 405, "{\"title\":\"Method Not Allowed\",\"status\":405}")
+  assert(wrongMethod.header("Allow").exists(a -> a.contains("GET")))
+  assertProblem(
+    client.get("/users/x"),
+    400,
+    "{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the route parameter `id` is `x`, which is not a long\"}"
+  )
+  assertEq(client.get("/users/1").text, "ada")
+
+@test("a handler's problem is rendered, and one survives a mount and a middleware's `errorResponse`")
+carriedThrough()
+  val client = TestClient(compiled(app()))
+  assertProblem(client.get("/locked"), 423, lockedBody)
+  val refused = client.get("/in/ok")
+  assertProblem(
+    refused,
+    401,
+    "{\"type\":\"https://example.com/probs/locked\",\"title\":\"The account is locked.\",\"status\":401," + "\"detail\":\"a key is required\",\"until\":\"noon\"}"
+  )
+  assertEq(refused.header("WWW-Authenticate"), Some("Key"))
+  assertProblem(
+    client.request("GET", "/in/bad").header("X-Key", "k").send(),
+    422,
+    "{\"title\":\"Unprocessable Content\",\"status\":422,\"errors\":[{\"pointer\":\"#/a\",\"detail\":\"b\"}]}"
+  )
+
+@test("the format is its router's subtree's alone, and answers whatever `Accept` says")
+formatScope()
+  val client = TestClient(compiled(router().get("/x", () -> StatusError(409)).mount("/api", app())))
+  assertEq(client.get("/x").header("Content-Type"), Some("text/plain; charset=utf-8"))
+  assertProblem(client.request("GET", "/api/locked").header("Accept", "text/html").send(), 423, lockedBody)
+
+@test("a served trap is a `500` problem without the trap's message")
+servedTrap()
+  val client = TestClient.served(compiled(app()))
+  defer client.close()
+  assertProblem(client.get("/trap"), 500, "{\"title\":\"Internal Server Error\",\"status\":500}")
+
+@test("a served body past the limit is a `413` problem, and the server's error page is one with no request")
+servedTooLarge()
+  val table = compiled(app())
+  val client = TestClient.served(table, maxBodyBytes = 4)
+  defer client.close()
+  assertProblem(client.post("/notes", "too long"), 413, "{\"title\":\"Content Too Large\",\"status\":413}")
+  assertProblem(table.errorPage(408), 408, "{\"title\":\"Request Timeout\",\"status\":408}")
+
+@test("a served `HEAD` has the problem's status, type and length, and no body")
+servedHead()
+  val client = TestClient.served(compiled(app()))
+  defer client.close()
+  val r = client.head("/locked")
+  assertProblem(r, 423, "")
+  assertEq(r.header("Content-Length"), Some(s"${lockedBody.byteLength}"))

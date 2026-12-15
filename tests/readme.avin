@@ -1,0 +1,59 @@
+module tests
+
+// The README's examples, answered as the README says.
+import dev.turbineserver.problem_json.{InvalidField, invalidFields, Problem, problemErrors}
+import dev.turbineserver.turbine.{errorFormat, get, post, router, StatusError}
+import dev.turbineserver.turbine.testing.TestClient
+
+// The name of user `id`, or a `404` saying which user there is none of.
+userName(id: long) -> Result[string, StatusError] =
+  if id == 1 then Ok("ada") else Err(StatusError(404, s"there is no user $id"))
+
+val readmeApi = router
+  errorFormat(problemErrors)
+  get("/users/:id", (id: long) -> userName(id))
+
+@test("README: an error's status and detail")
+readmeUsing() = assertProblem(
+  TestClient(compiled(readmeApi)).get("/users/7"),
+  404,
+  """
+  {"title":"Not Found","status":404,"detail":"there is no user 7"}"""
+)
+
+val outOfCredit = Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
+
+val readmeShop = router
+  errorFormat(problemErrors)
+  post("/purchases", () -> outOfCredit.with("balance", 30).error(403, "Your balance is 30, but that costs 50."))
+
+@test("README: a problem with a type and an extension member")
+readmeProblem() = assertProblem(
+  TestClient(compiled(readmeShop)).post("/purchases", ""),
+  403,
+  """
+  {"type":"https://example.com/probs/out-of-credit","title":"You do not have enough credit.","status":403,"detail":"Your balance is 30, but that costs 50.","balance":30}"""
+)
+
+val readmeProfiles = router
+  errorFormat(problemErrors)
+  post("/profiles", () -> invalidFields([InvalidField("#/age", "must be a positive integer")]))
+
+@test("README: fields that are not valid")
+readmeInvalid() = assertProblem(
+  TestClient(compiled(readmeProfiles)).post("/profiles", ""),
+  422,
+  """
+  {"title":"Unprocessable Content","status":422,"errors":[{"pointer":"#/age","detail":"must be a positive integer"}]}"""
+)
+
+val notValid = Problem("https://example.net/validation-error", "Your request is not valid.")
+
+val refused = notValid.with("errors", [InvalidField("#/age", "must be a positive integer")]).error(422)
+
+@test("README: fields that are not valid, in a problem with a type of its own")
+readmeTyped() = assertEq(
+  rendered(refused),
+  """
+  {"type":"https://example.net/validation-error","title":"Your request is not valid.","status":422,"errors":[{"pointer":"#/age","detail":"must be a positive integer"}]}"""
+)

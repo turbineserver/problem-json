@@ -1,0 +1,167 @@
+module tests
+
+// The document an error is rendered as, on its own: the plain form, the members of a `Problem`, the
+// defaults of `title`, the RFC's examples, escaping, and the names refused.
+import dev.avinlang.json
+import dev.avinlang.json.Json
+import dev.turbineserver.problem_json.{InvalidField, invalidFields, Problem, problemErrors}
+import dev.turbineserver.turbine.StatusError
+
+@test("an error with no problem is its title, status and detail")
+plainDocument()
+  assertProblem(
+    problemErrors(StatusError(404, "there is no user 7"), None),
+    404,
+    "{\"title\":\"Not Found\",\"status\":404,\"detail\":\"there is no user 7\"}"
+  )
+  assertProblem(problemErrors(StatusError(404), None), 404, "{\"title\":\"Not Found\",\"status\":404}")
+
+@test("a status with no registered reason phrase has no title")
+unknownStatus()
+  assertEq(rendered(StatusError(499)), "{\"status\":499}")
+  assertEq(rendered(StatusError(599, "odd")), "{\"status\":599,\"detail\":\"odd\"}")
+  assertEq(rendered(Problem("", "Odd").error(499)), "{\"title\":\"Odd\",\"status\":499}")
+
+@test("a type with no title is sent without one")
+typeWithoutTitle()
+  assertEq(
+    rendered(Problem("https://example.com/p").error(409)),
+    "{\"type\":\"https://example.com/p\",\"status\":409}"
+  )
+
+@test("`about:blank` given as the type has the reason phrase for its title, or the title given")
+blankType()
+  assertEq(
+    rendered(Problem("about:blank").error(409)),
+    "{\"type\":\"about:blank\",\"title\":\"Conflict\",\"status\":409}"
+  )
+  assertEq(
+    rendered(Problem("about:blank", "Konflikt").error(409)),
+    "{\"type\":\"about:blank\",\"title\":\"Konflikt\",\"status\":409}"
+  )
+  assertEq(rendered(Problem().error(409)), rendered(StatusError(409)))
+  assertEq(rendered(Problem(title = "Konflikt").error(409)), "{\"title\":\"Konflikt\",\"status\":409}")
+
+@test("RFC 9457 section 3: the out-of-credit example, with its status")
+rfcOutOfCredit()
+  val error = Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
+    .withInstance("/account/12345/msgs/abc")
+    .with("balance", 30)
+    .with("accounts", ["/account/12345", "/account/67890"])
+    .error(403, "Your current balance is 30, but that costs 50.")
+  assertEq(
+    parsed(rendered(error)),
+    parsed(
+      """
+      {
+        "type": "https://example.com/probs/out-of-credit",
+        "title": "You do not have enough credit.",
+        "status": 403,
+        "detail": "Your current balance is 30, but that costs 50.",
+        "instance": "/account/12345/msgs/abc",
+        "balance": 30,
+        "accounts": ["/account/12345", "/account/67890"]
+      }"""
+    )
+  )
+
+@test("RFC 9457 section 3: the validation example, with its status")
+rfcValidation()
+  val error = Problem("https://example.net/validation-error", "Your request is not valid.")
+    .with(
+      "errors",
+      [
+        InvalidField("#/age", "must be a positive integer"),
+        InvalidField("#/profile/color", "must be 'green', 'red' or 'blue'")
+      ]
+    )
+    .error(422)
+  assertEq(
+    parsed(rendered(error)),
+    parsed(
+      """
+      {
+        "type": "https://example.net/validation-error",
+        "title": "Your request is not valid.",
+        "status": 422,
+        "errors": [
+          { "pointer": "#/age", "detail": "must be a positive integer" },
+          { "pointer": "#/profile/color", "detail": "must be 'green', 'red' or 'blue'" }
+        ]
+      }"""
+    )
+  )
+
+@test("`invalidFields` is a `422` listing the fields, with a detail where one is given")
+invalidFieldsDocument()
+  assertProblem(
+    problemErrors(invalidFields([InvalidField("#/age", "must be positive")]), None),
+    422,
+    "{\"title\":\"Unprocessable Content\",\"status\":422,\"errors\":[{\"pointer\":\"#/age\",\"detail\":\"must be positive\"}]}"
+  )
+  assertEq(
+    parsed(rendered(invalidFields([InvalidField("#/age", "a")], "one field is not valid")))("detail"),
+    Json.str("one field is not valid")
+  )
+
+@test("an extension member is any JSON value, in the order given")
+memberValues()
+  val problem = Problem()
+    .with("null", Json.Null)
+    .with("flag", true)
+    .with("count", Json.Long(9007199254740993))
+    .with("ratio", 0.5)
+    .with("nested", Json.obj(("type", Json.str("inner")), ("list", Json.arr(Json.num(1)))))
+    .with("none", None: Option[string])
+  assertEq(
+    rendered(problem.error(400)),
+    "{\"title\":\"Bad Request\",\"status\":400,\"null\":null,\"flag\":true,\"count\":9007199254740993," + "\"ratio\":0.5,\"nested\":{\"type\":\"inner\",\"list\":[1]},\"none\":null}"
+  )
+
+@test("quotes, control characters and non-ASCII are escaped in every string and read back as given")
+escaping()
+  val odd = "a \"quoted\" \\ back\nline\ttab \u{0}\u{1b}\u{7f} é 日本 \u{1f600} </script>"
+  val error = Problem(s"urn:$odd", odd)
+    .withInstance(odd)
+    .with(odd, odd)
+    .with("errors", [InvalidField(odd, odd)])
+    .error(400, odd)
+  val text = rendered(error)
+  assertEq(text.exists(c -> c < ' '), false)
+  val value = parsed(text)
+  assertEq(value("type"), Json.str(s"urn:$odd"))
+  for name in ["title", "detail", "instance", odd]
+    assertEq(value(name), Json.str(odd))
+  assertEq(value("errors")(0), Json.obj(("pointer", Json.str(odd)), ("detail", Json.str(odd))))
+
+@test("a problem is a value: adding to one leaves it as it was, and equal problems make equal errors")
+immutable()
+  val base = Problem("urn:p", "P")
+  val more = base.with("n", 1).withInstance("/1")
+  assertEq(base.members.length, 0)
+  assertEq(base.instance, "")
+  assertEq(more.withInstance("/2").instance, "/2")
+  assertEq(more.error(400, "d"), Problem("urn:p", "P").with("n", 1).withInstance("/1").error(400, "d"))
+  assert(more.error(400) != base.error(400))
+
+@test("names differing in case from the RFC's are extension members of their own")
+memberCase()
+  assertEq(rendered(Problem().with("Status", 1).error(499)), "{\"status\":499,\"Status\":1}")
+
+@test(should_trap: "a problem's extension member named `type`: the name is RFC 9457's own")
+reservedType() = _ = Problem().with("type", "x")
+
+@test(should_trap: "a problem's extension member named `title`: the name is RFC 9457's own")
+reservedTitle() = _ = Problem().with("title", "x")
+
+@test(should_trap: "a problem's extension member named `status`: the name is RFC 9457's own")
+reservedStatus() = _ = Problem().with("status", 200)
+
+@test(should_trap: "a problem's extension member named `detail`: the name is RFC 9457's own")
+reservedDetail() = _ = Problem().with("detail", "x")
+
+@test(should_trap: "a problem's extension member named `instance`: the name is RFC 9457's own")
+reservedInstance() = _ = Problem().with("instance", "x")
+
+@test(should_trap: "a problem with two extension members named `balance`")
+duplicateMember() = _ = Problem().with("balance", 1).with("balance", 2)
