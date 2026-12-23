@@ -35,7 +35,7 @@ class Problem private (
     val typeUri: string,
     val title: string,
     val instance: string,
-    val members: Vector[(string, Json)]
+    val members: Vector[(string, Json)],
 ): Sendable derives Eq, Hash, Debug
   // The problem with the extension member `name`, `value` encoded as JSON: any type with a
   // `JsonEncoder`, `Json` itself included. A name the RFC defines, or one the problem already has,
@@ -44,7 +44,9 @@ class Problem private (
     if standardMembers.contains(name) then fail(
       s"a problem's extension member named `$name`: the name is RFC 9457's own"
     )
-    if members.exists(m -> m.0 == name) then fail(s"a problem with two extension members named `$name`")
+    if members.exists(m -> m.0 == name) then fail(
+      s"a problem with two extension members named `$name`"
+    )
     Problem(typeUri, title, instance, members :+ (name, json.toTree(value)))
 
   // The problem with `uri` identifying this occurrence of it, in place of any it had. Only this sets a
@@ -52,7 +54,10 @@ class Problem private (
   withInstance(uri: string) -> Problem = Problem(typeUri, title, uri, members)
 
   // The error of `status` and `detail` carrying this problem.
-  error(status: int, detail: string = "") -> StatusError = StatusError(status, detail).withValue(self)
+  error(
+      status: int,
+      detail: string = "",
+  ) -> StatusError = StatusError(status, detail).withValue(self)
 
 // A field of a request that is not valid: `pointer`, the JSON Pointer to it in the request's body as a
 // URI fragment, such as `#/profile/color`, and `detail`, what is wrong with it. Both are sent as given.
@@ -74,8 +79,8 @@ val problemErrors: ErrorFormat = (e, _) ->
 // The problem details object `error` is.
 private document(error: StatusError) -> Json
   val problem = error.value[Problem]().getOrElse(Problem())
-  val blank = problem.typeUri.isEmpty || problem.typeUri == blankType
-  val title = if problem.title.isEmpty && blank then reasonPhrase(error.status) else problem.title
+  val blank = problem.typeUri.isEmpty or problem.typeUri == blankType
+  val title = if problem.title.isEmpty and blank then reasonPhrase(error.status) else problem.title
   Json.Obj(
     text("type", problem.typeUri)++ text("title", title)++ Vector(
       ("status", Json.num(error.status))

@@ -21,11 +21,17 @@ readmeUsing() = assertProblem(
   {"title":"Not Found","status":404,"detail":"there is no user 7"}"""
 )
 
-val outOfCredit = Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
+val outOfCredit = Problem(
+  "https://example.com/probs/out-of-credit",
+  "You do not have enough credit.",
+)
 
 val readmeShop = router
   errorFormat(problemErrors)
-  post("/purchases", () -> outOfCredit.with("balance", 30).error(403, "Your balance is 30, but that costs 50."))
+  post(
+    "/purchases",
+    () -> outOfCredit.with("balance", 30).error(403, "Your balance is 30, but that costs 50."),
+  )
 
 @test("README: a problem with a type and an extension member")
 readmeProblem() = assertProblem(
@@ -49,7 +55,10 @@ readmeInvalid() = assertProblem(
 
 val notValid = Problem("https://example.net/validation-error", "Your request is not valid.")
 
-val refused = notValid.with("errors", [InvalidField("#/age", "must be a positive integer")]).error(422)
+val refused = notValid.with(
+  "errors",
+  [InvalidField("#/age", "must be a positive integer")],
+).error(422)
 
 @test("README: fields that are not valid, in a problem with a type of its own")
 readmeTyped() = assertEq(

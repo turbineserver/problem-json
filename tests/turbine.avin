@@ -14,7 +14,9 @@ val keyed: Middleware = next -> r ->
   if r.header("X-Key").isDefined then next(r)
   else errorResponse(
     r,
-    locked.with("until", "noon").error(401, "a key is required").withHeader("WWW-Authenticate", "Key")
+    locked.with("until", "noon").error(401, "a key is required").withHeader(
+      "WWW-Authenticate", "Key"
+    ),
   )
 
 // The name of user `id`, or no user.
@@ -29,7 +31,13 @@ app() -> Router = router()
   .get("/trap", trapping)
   .get("/locked", () -> locked.with("until", "noon").error(423, "try later"))
   .post("/notes", (r: ServerRequest) -> s"${r.body.length}")
-  .mount("/in", router().use(keyed).get("/ok", () -> "ok").get("/bad", () -> invalidFields([InvalidField("#/a", "b")])))
+  .mount(
+    "/in",
+    router().use(keyed).get("/ok", () -> "ok").get(
+      "/bad",
+      () -> invalidFields([InvalidField("#/a", "b")]),
+    ),
+  )
 
 val lockedBody = "{\"type\":\"https://example.com/probs/locked\",\"title\":\"The account is locked.\",\"status\":423,"
   + "\"detail\":\"try later\",\"until\":\"noon\"}"
@@ -45,11 +53,13 @@ tableErrors()
   assertProblem(
     client.get("/users/x"),
     400,
-    "{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the route parameter `id` is `x`, which is not a long\"}"
+    "{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the route parameter `id` is `x`, which is not a long\"}",
   )
   assertEq(client.get("/users/1").text, "ada")
 
-@test("a handler's problem is rendered, and one survives a mount and a middleware's `errorResponse`")
+@test(
+  "a handler's problem is rendered, and one survives a mount and a middleware's `errorResponse`"
+)
 carriedThrough()
   val client = TestClient(compiled(app()))
   assertProblem(client.get("/locked"), 423, lockedBody)
@@ -57,20 +67,24 @@ carriedThrough()
   assertProblem(
     refused,
     401,
-    "{\"type\":\"https://example.com/probs/locked\",\"title\":\"The account is locked.\",\"status\":401," + "\"detail\":\"a key is required\",\"until\":\"noon\"}"
+    "{\"type\":\"https://example.com/probs/locked\",\"title\":\"The account is locked.\",\"status\":401," + "\"detail\":\"a key is required\",\"until\":\"noon\"}",
   )
   assertEq(refused.header("WWW-Authenticate"), Some("Key"))
   assertProblem(
     client.request("GET", "/in/bad").header("X-Key", "k").send(),
     422,
-    "{\"title\":\"Unprocessable Content\",\"status\":422,\"errors\":[{\"pointer\":\"#/a\",\"detail\":\"b\"}]}"
+    "{\"title\":\"Unprocessable Content\",\"status\":422,\"errors\":[{\"pointer\":\"#/a\",\"detail\":\"b\"}]}",
   )
 
 @test("the format is its router's subtree's alone, and answers whatever `Accept` says")
 formatScope()
   val client = TestClient(compiled(router().get("/x", () -> StatusError(409)).mount("/api", app())))
   assertEq(client.get("/x").header("Content-Type"), Some("text/plain; charset=utf-8"))
-  assertProblem(client.request("GET", "/api/locked").header("Accept", "text/html").send(), 423, lockedBody)
+  assertProblem(
+    client.request("GET", "/api/locked").header("Accept", "text/html").send(),
+    423,
+    lockedBody,
+  )
 
 @test("a served trap is a `500` problem without the trap's message")
 servedTrap()
@@ -78,12 +92,18 @@ servedTrap()
   defer client.close()
   assertProblem(client.get("/trap"), 500, "{\"title\":\"Internal Server Error\",\"status\":500}")
 
-@test("a served body past the limit is a `413` problem, and the server's error page is one with no request")
+@test(
+  "a served body past the limit is a `413` problem, and the server's error page is one with no request"
+)
 servedTooLarge()
   val table = compiled(app())
   val client = TestClient.served(table, maxBodyBytes = 4)
   defer client.close()
-  assertProblem(client.post("/notes", "too long"), 413, "{\"title\":\"Content Too Large\",\"status\":413}")
+  assertProblem(
+    client.post("/notes", "too long"),
+    413,
+    "{\"title\":\"Content Too Large\",\"status\":413}",
+  )
   assertProblem(table.errorPage(408), 408, "{\"title\":\"Request Timeout\",\"status\":408}")
 
 @test("a served `HEAD` has the problem's status, type and length, and no body")
