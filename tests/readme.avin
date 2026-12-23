@@ -32,10 +32,8 @@ readmeServerAnswer()
     {"title":"Content Too Large","status":413,"detail":"the body is over the limit of 4 bytes"}"""
   )
 
-val outOfCredit = Problem(
-  "https://example.com/probs/out-of-credit",
-  "You do not have enough credit.",
-)
+val outOfCredit =
+  Problem("https://example.com/probs/out-of-credit", "You do not have enough credit.")
 
 val readmeShop = router
   errorFormat(problemErrors)
@@ -66,10 +64,8 @@ readmeInvalid() = assertProblem(
 
 val notValid = Problem("https://example.net/validation-error", "Your request is not valid.")
 
-val refused = notValid.with(
-  "errors",
-  [InvalidField("#/age", "must be a positive integer")],
-).error(422)
+val refused =
+  notValid.with("errors", [InvalidField("#/age", "must be a positive integer")]).error(422)
 
 @test("README: fields that are not valid, in a problem with a type of its own")
 readmeTyped() = assertEq(

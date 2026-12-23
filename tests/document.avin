@@ -107,9 +107,10 @@ invalidFieldsDocument()
     "{\"title\":\"Unprocessable Content\",\"status\":422,\"errors\":[{\"pointer\":\"#/age\",\"detail\":\"must be positive\"}]}",
   )
   assertEq(
-    parsed(
-      rendered(invalidFields([InvalidField("#/age", "a")], "one field is not valid"))
-    )("detail"),
+    parsed(rendered(invalidFields(
+      [InvalidField("#/age", "a")],
+      "one field is not valid",
+    )))("detail"),
     Json.str("one field is not valid"),
   )
 
@@ -124,7 +125,8 @@ memberValues()
     .with("none", None: Option[string])
   assertEq(
     rendered(problem.error(400)),
-    "{\"title\":\"Bad Request\",\"status\":400,\"null\":null,\"flag\":true,\"count\":9007199254740993," + "\"ratio\":0.5,\"nested\":{\"type\":\"inner\",\"list\":[1]},\"none\":null}",
+    "{\"title\":\"Bad Request\",\"status\":400,\"null\":null,\"flag\":true,\"count\":9007199254740993,"
+      + "\"ratio\":0.5,\"nested\":{\"type\":\"inner\",\"list\":[1]},\"none\":null}",
   )
 
 @test("quotes, control characters and non-ASCII are escaped in every string and read back as given")
@@ -143,9 +145,7 @@ escaping()
     assertEq(value(name), Json.str(odd))
   assertEq(value("errors")(0), Json.obj(("pointer", Json.str(odd)), ("detail", Json.str(odd))))
 
-@test(
-  "a problem is a value: adding to one leaves it as it was, and equal problems make equal errors"
-)
+@test("a problem is a value: adding to one leaves it as it was, and equal problems make equal errors")
 immutable()
   val base = Problem("urn:p", "P")
   val more = base.with("n", 1).withInstance("/1")

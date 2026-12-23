@@ -41,12 +41,10 @@ class Problem private (
   // `JsonEncoder`, `Json` itself included. A name the RFC defines, or one the problem already has,
   // traps: the document would have two members of one name.
   with[T: JsonEncoder](name: string, value: T) -> Problem
-    if standardMembers.contains(name) then fail(
-      s"a problem's extension member named `$name`: the name is RFC 9457's own"
-    )
-    if members.exists(m -> m.0 == name) then fail(
-      s"a problem with two extension members named `$name`"
-    )
+    if standardMembers.contains(name)
+      fail(s"a problem's extension member named `$name`: the name is RFC 9457's own")
+    if members.exists(m -> m.0 == name)
+      fail(s"a problem with two extension members named `$name`")
     Problem(typeUri, title, instance, members :+ (name, json.toTree(value)))
 
   // The problem with `uri` identifying this occurrence of it, in place of any it had. Only this sets a
@@ -81,11 +79,12 @@ private document(error: StatusError) -> Json
   val problem = error.value[Problem]().getOrElse(Problem())
   val blank = problem.typeUri.isEmpty or problem.typeUri == blankType
   val title = if problem.title.isEmpty and blank then reasonPhrase(error.status) else problem.title
-  Json.Obj(
-    text("type", problem.typeUri)++ text("title", title)++ Vector(
-      ("status", Json.num(error.status))
-    )++ text("detail", error.detail)++ text("instance", problem.instance)++ problem.members
-  )
+  Json.Obj(text("type", problem.typeUri)
+    ++ text("title", title)
+    ++ Vector(("status", Json.num(error.status)))
+    ++ text("detail", error.detail)
+    ++ text("instance", problem.instance)
+    ++ problem.members)
 
 // The string member `name`, or none where `value` is empty.
 private text(name: string, value: string) -> Vector[(string, Json)] =
