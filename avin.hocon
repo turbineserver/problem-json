@@ -1,6 +1,6 @@
-package { name = "problem-json", version = "0.0.2", description = "Errors as application/problem+json (RFC 9457) for turbine" }
+package { name = "problem-json", version = "0.0.3", avin = "0.0.82", description = "Errors as application/problem+json (RFC 9457) for turbine" }
 
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.19" }
-  json { git = "github.com/avin-lang/json", version = "0.0.10" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.24" }
+  json { git = "github.com/avin-lang/json", version = "0.0.11" }
 }

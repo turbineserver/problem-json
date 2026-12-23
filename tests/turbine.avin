@@ -3,6 +3,7 @@ module tests
 // `problemErrors` in route tables: every error turbine makes itself, problems answered by handlers and
 // by middleware through mounts, the scope of the format, and a server's own answers.
 import avin.net.http.{Handler, ServerRequest}
+import dev.avinlang.json.Json
 import dev.turbineserver.problem_json.{InvalidField, invalidFields, Problem, problemErrors}
 import dev.turbineserver.turbine.{errorResponse, Middleware, router, Router, StatusError}
 import dev.turbineserver.turbine.testing.TestClient
@@ -92,19 +93,44 @@ servedTrap()
   defer client.close()
   assertProblem(client.get("/trap"), 500, "{\"title\":\"Internal Server Error\",\"status\":500}")
 
-@test(
-  "a served body past the limit is a `413` problem, and the server's error page is one with no request"
-)
+@test("a served body past the limit is a `413` problem whose detail is the server's reason")
 servedTooLarge()
-  val table = compiled(app())
-  val client = TestClient.served(table, maxBodyBytes = 4)
+  val client = TestClient.served(compiled(app()), maxBodyBytes = 4)
   defer client.close()
   assertProblem(
     client.post("/notes", "too long"),
     413,
-    "{\"title\":\"Content Too Large\",\"status\":413}",
+    "{\"title\":\"Content Too Large\",\"status\":413,\"detail\":\"the body is over the limit of 4 bytes\"}",
   )
-  assertProblem(table.errorPage(408), 408, "{\"title\":\"Request Timeout\",\"status\":408}")
+
+@test("the server's error page is a problem with no request, its reason the detail")
+serverErrorPage()
+  val table = compiled(app())
+  assertProblem(
+    table.errorPage(408, "the request was too slow"),
+    408,
+    "{\"title\":\"Request Timeout\",\"status\":408,\"detail\":\"the request was too slow\"}",
+  )
+
+@test("the server's error page with no reason is a problem with no detail")
+serverErrorPageWithoutReason()
+  assertProblem(
+    compiled(app()).errorPage(408, ""),
+    408,
+    "{\"title\":\"Request Timeout\",\"status\":408}",
+  )
+
+@test("a server's reason holding client text is escaped as JSON and reads back as given")
+serverReasonEscaped()
+  val reason = "bad \"name\" \\ x\ny\t\u{0}\u{1f} </script><b>"
+  val r = compiled(app()).errorPage(400, reason)
+  assertProblem(
+    r,
+    400,
+    "{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"bad \\\"name\\\" \\\\ x\\ny\\t\\u0000\\u001f </script><b>\"}",
+  )
+  assertEq(r.text.exists(c -> c < ' '), false)
+  assertEq(parsed(r.text)("detail"), Json.str(reason))
 
 @test("a served `HEAD` has the problem's status, type and length, and no body")
 servedHead()

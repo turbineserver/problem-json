@@ -7,13 +7,13 @@ say than a status and a detail attaches a `Problem` to its error.
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.19" }
-  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.2" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.24" }
+  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.3" }
 }
 ```
 
 A program that gives a problem members of its own types lists `json { git = "github.com/avin-lang/json",
-version = "0.0.5" }` too, for their `derives JsonEncoder`.
+version = "0.0.11" }` too, for their `derives JsonEncoder`.
 
 ## Using it
 
@@ -40,6 +40,17 @@ The errors turbine makes itself come out the same way: a `404` or `405` of the t
 does not read as its type, a body over the server's limit, and the `500` of a handler that traps, which
 never shows the trap's message. So does the `415` or `400` of a body that the
 [json-body](https://github.com/turbineserver/json-body) add-on refuses, which is a plain `StatusError`.
+
+The server's own answers, made before a route has the request, are problems too, and the server's
+reason is their `detail`. A body over a limit of 4 bytes is answered `413` with
+
+```json
+{"title":"Content Too Large","status":413,"detail":"the body is over the limit of 4 bytes"}
+```
+
+The reason may hold text the client sent. Like every string in the document, it is escaped as JSON, so
+quotes, backslashes and control characters can never end the string or break the document. The `500`
+of a trap has no detail.
 
 ## Problems with a type
 
@@ -108,7 +119,7 @@ val refused = notValid.with("errors", [InvalidField("#/age", "must be a positive
 | `type` | the problem's type URI; left out where there is none, which the RFC reads as `about:blank` |
 | `title` | the problem's title; without one, the status's reason phrase where the type is absent or `about:blank`, and left out where there is another type or the status has no reason phrase |
 | `status` | the response's status, always |
-| `detail` | the error's detail, left out where it is empty |
+| `detail` | the error's detail, which for an answer the server makes itself is the server's reason; left out where it is empty |
 | `instance` | the problem's instance, left out where there is none |
 | others | the extension members, in the order they were added |
 

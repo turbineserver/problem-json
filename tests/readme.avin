@@ -21,6 +21,17 @@ readmeUsing() = assertProblem(
   {"title":"Not Found","status":404,"detail":"there is no user 7"}"""
 )
 
+@test("README: a server's own answer, its reason the detail")
+readmeServerAnswer()
+  val client = TestClient.served(compiled(readmeApi), maxBodyBytes = 4)
+  defer client.close()
+  assertProblem(
+    client.post("/users/1", "too long"),
+    413,
+    """
+    {"title":"Content Too Large","status":413,"detail":"the body is over the limit of 4 bytes"}"""
+  )
+
 val outOfCredit = Problem(
   "https://example.com/probs/out-of-credit",
   "You do not have enough credit.",
