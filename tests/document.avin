@@ -145,7 +145,9 @@ escaping()
     assertEq(value(name), Json.str(odd))
   assertEq(value("errors")(0), Json.obj(("pointer", Json.str(odd)), ("detail", Json.str(odd))))
 
-@test("a problem is a value: adding to one leaves it as it was, and equal problems make equal errors")
+@test(
+  "a problem is a value: adding to one leaves it as it was, and equal problems make equal errors"
+)
 immutable()
   val base = Problem("urn:p", "P")
   val more = base.with("n", 1).withInstance("/1")

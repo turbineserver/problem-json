@@ -59,7 +59,9 @@ tableErrors()
   )
   assertEq(client.get("/users/1").text, "ada")
 
-@test("a handler's problem is rendered, and one survives a mount and a middleware's `errorResponse`")
+@test(
+  "a handler's problem is rendered, and one survives a mount and a middleware's `errorResponse`"
+)
 carriedThrough()
   val client = TestClient(compiled(app()))
   assertProblem(client.get("/locked"), 423, lockedBody)
