@@ -7,8 +7,8 @@ say than a status and a detail attaches a `Problem` to its error.
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.24" }
-  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.3" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.26" }
+  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.4" }
 }
 ```
 
