@@ -7,13 +7,13 @@ say than a status and a detail attaches a `Problem` to its error.
 
 ```hocon
 dependencies {
-  turbine { git = "github.com/turbineserver/turbine", version = "0.0.26" }
-  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.4" }
+  turbine { git = "github.com/turbineserver/turbine", version = "0.0.27" }
+  problem-json { git = "github.com/turbineserver/problem-json", version = "0.0.5" }
 }
 ```
 
 A program that gives a problem members of its own types lists `json { git = "github.com/avin-lang/json",
-version = "0.0.11" }` too, for their `derives JsonEncoder`.
+version = "0.0.13" }` too, for their `derives JsonEncoder`.
 
 ## Using it
 
